@@ -1,0 +1,13 @@
+test_contract (test_agent.Tests.test_contract) ... ok
+test_financial (test_agent.Tests.test_financial) ... ok
+test_http (test_agent.Tests.test_http) ... ok
+test_invalid_conf (test_agent.Tests.test_invalid_conf) ... ok
+test_low_word (test_agent.Tests.test_low_word) ... ok
+test_negation (test_agent.Tests.test_negation) ... ok
+test_unknown (test_agent.Tests.test_unknown) ... ok
+test_valid (test_agent.Tests.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 1.023s
+
+OK
