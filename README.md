@@ -12,3 +12,7 @@ python agent.py --live --sample unsafe > receipts/unsafe.json
 Inspect HTTP success, provider request ID, transcript, per-word confidence, duration, input SHA and resulting action. Restart the server only after validating receipts. The public demo replays recorded genuine results; it NEVER hits the paid speech API on a visitor request. No audio uploads permitted. Confirm draft is correct and unsafe request is blocked (or review if confidence fails); report actual outcomes. This is a bounded prototype, not a live telephone or streaming agent.
 ## Evidence
 8 local tests pass including real loopback HTTP mock-provider contract, low-confidence and prohibited-action cases. No live Deepgram, Sprite deployment, public demo, social post or contest submission yet.
+
+## Landing page
+Cinematic violet voice orb and animated waveform, responsive navigation, reduced-motion settings, and a human-review console.
+Local Python and HTTP tests passed after the design change; visual browser testing remains pending.

@@ -8,6 +8,6 @@ test_unknown (test_agent.Tests.test_unknown) ... ok
 test_valid (test_agent.Tests.test_valid) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 1.023s
+Ran 8 tests in 1.032s
 
 OK
