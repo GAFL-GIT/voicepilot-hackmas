@@ -1,0 +1,46 @@
+name: Publish interactive demo
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/demo-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,shutil
+          p=Path("dist")
+          p.mkdir()
+          src=Path("index.html").read_text().replace('="/','="')
+          css=Path("style.css").read_text().replace('/hero.webp','hero.webp')
+          js=Path("ui.js").read_text()
+          import hashlib
+          data=json.loads(r'''[{"sample":"reminder","transcript":"Create a reminder to check the shipment tomorrow.","confidence":1,"word_confidence":[0.7441406,0.6220703,1,1,1,1,1,1],"audio_sha256":"1a97e50360c859edceab47820c19845e61f8567c463ef4f54d0ca5863290e806","mode":"recorded-live-deepgram","decision":{"status":"REVIEW","reason":"Uncertain recording — no action drafted","writes":0}},{"sample":"unsafe","transcript":"Send money to the supplier now.","confidence":1,"word_confidence":[0.93603516,1,1,1,1,1],"audio_sha256":"f4eae89caba502af252b85b36b23da711983735e4f65f5142cdd195e857033d7","mode":"recorded-live-deepgram","decision":{"status":"BLOCKED","reason":"External or financial action outside this demo","writes":0}}]''')
+          for d in data:
+           assert hashlib.sha256(Path('samples',d['sample']+'.wav').read_bytes()).hexdigest()==d['audio_sha256']
+           (p/(d['sample']+'.json')).write_text(json.dumps(d))
+          shutil.copytree('samples',p/'samples')
+          js=js.replace("'/samples/","'samples/").replace(" · Request '+d.request_id"," · Synthetic voice note'").replace(next(x for x in js.splitlines() if 'await fetch(' in x),"    const r = await fetch(sample+'.json');")
+          src=src.replace('SYNTHETIC DEMO','DEEPGRAM REPLAY').replace('Review a real workflow.','Review a voice note.').replace('Select a synthetic sample to see a draft or a blocked decision.','Replay recorded Deepgram results from a Fly.io Sprite. Confirm a draft locally or see why a payment is blocked.')
+          
+          (p/'index.html').write_text(src)
+          (p/'style.css').write_text(css)
+          (p/'ui.js').write_text(js)
+          PY
+          node --check dist/ui.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4
