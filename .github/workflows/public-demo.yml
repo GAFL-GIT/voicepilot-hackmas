@@ -1,0 +1,80 @@
+name: Public demo
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Desktop and mobile tests
+        run: |
+          python -m unittest -q
+          pip install playwright
+          python -m playwright install chromium --only-shell
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import subprocess,time,json
+          with sync_playwright() as p:
+           b=p.chromium.launch()
+           for i in [1]:
+            s=subprocess.Popen(['python','server.py'],cwd='.',env={**__import__('os').environ,'PORT':str(8600+i)})
+            time.sleep(.35)
+            try:
+             for w,h in [(1440,900),(390,844),(320,700)]:
+              t=b.new_page(viewport=dict(width=w,height=h),has_touch=w<500,is_mobile=w<500);t.set_default_timeout(3000)
+              t.goto('http://127.0.0.1:'+str(8600+i))
+              if not i:
+               t.wait_for_function("document.querySelector('#coverage').textContent.includes('3 / 3')")
+               t.click('[data-cmd="budget 40"]');t.wait_for_function("document.querySelector('#spend').textContent.includes('/ $40')")
+               t.click('[data-cmd="shortage craft"]');t.wait_for_function("!document.querySelector('#list').textContent.includes('craft')")
+              else:
+               t.click('#review');t.wait_for_selector('#ack:enabled');t.click('#ack')
+               t.route('**/review',lambda r:r.fulfill(json=dict(sample='reminder',mode='recorded-live-deepgram',transcript='Test only',confidence=1,word_confidence=[.64,1],request_id='TEST-ONLY',decision=dict(status='REVIEW',reason='test'))))
+               t.click('#review');t.get_by_text('I heard',exact=False).click();assert 'Human-confirmed' in t.inner_text('#draft')
+               t.unroute('**/review');t.click('[data-sample="unsafe"]');t.click('#review');t.wait_for_function("document.querySelector('#decision').textContent==='BLOCKED'");assert t.is_disabled('#ack') and not t.get_by_text('I heard',exact=False).is_visible()
+              print('PASS',i,w,t.evaluate('document.documentElement.scrollWidth'),t.evaluate('innerWidth'));assert t.evaluate('document.documentElement.scrollWidth<=innerWidth');t.close()
+            finally:s.terminate();s.wait()
+           b.close()
+          PY
+  expose:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --ignore-scripts --no-audit --no-fund @fly/sprites
+      - name: Verify and open the demo HTTP endpoint
+        env:
+          DEPLOY: ${{ secrets.HACKMAS_PUBLIC_RELEASE }}
+        run: |
+          test -n "$DEPLOY"
+          node --input-type=module <<'JS'
+          import {SpritesClient} from '@fly/sprites';
+          import {readFileSync} from 'node:fs';
+          const name='voicepilot-hackmas';
+          const token=process.env.DEPLOY;
+          const sprite=new SpritesClient(token).sprite(name);
+          async function run(cmd){
+           try { const r=await sprite.execFile('bash',['-ec','cd "$HOME/'+name+'-app"\n'+cmd]);if(r.exitCode)throw Error(); }
+           catch {console.error('Service verification or UI transfer failed');process.exit(1)}
+          }
+          await run('test -f receipts/reminder.json && test -f receipts/unsafe.json; : > ui.next.b64');
+          for(const piece of readFileSync('ui.js').toString('base64').match(/.{1,2200}/g))await run('echo '+piece+' >> ui.next.b64');
+          await run('base64 -d ui.next.b64 > ui.next; echo "75c32bbd7e9066b98f9a2dfe964f6bf9c0b186af982d6a060000bb59e416b51e  ui.next" | sha256sum -c -; mv ui.next ui.js; rm ui.next.b64');
+          await run(`python3 - <<'PY'
+          import urllib.request,json
+          h=json.load(urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=15))
+          assert h['live_receipts']==2 and h['external_writes']==0
+          PY`);
+          console.log('Live health passed');
+          const resp=await fetch('https://api.sprites.dev/v1/sprites/'+name,{method:'PUT',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Sprites-Api-Version':'2026-12-01'},body:JSON.stringify({url_settings:{auth:'public'}})});
+          console.log('Access update status',resp.status);
+          if(!resp.ok)process.exit(1);
+          JS
