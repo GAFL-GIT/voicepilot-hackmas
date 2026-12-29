@@ -16,7 +16,7 @@ jobs:
           pip install playwright
           python -m playwright install chromium --only-shell
           python - <<'PY'
-          from playwright.sync_api import sync_playwright
+          from playwright.sync_api import sync_playwright,expect
           import subprocess,time,json
           with sync_playwright() as p:
            b=p.chromium.launch()
@@ -28,14 +28,14 @@ jobs:
               t=b.new_page(viewport=dict(width=w,height=h),has_touch=w<500,is_mobile=w<500);t.set_default_timeout(3000)
               t.goto('http://127.0.0.1:'+str(8600+i))
               if not i:
-               t.wait_for_function("document.querySelector('#coverage').textContent.includes('3 / 3')")
-               t.click('[data-cmd="budget 40"]');t.wait_for_function("document.querySelector('#spend').textContent.includes('/ $40')")
-               t.click('[data-cmd="shortage craft"]');t.wait_for_function("!document.querySelector('#list').textContent.includes('craft')")
+               expect(t.locator("#coverage")).to_contain_text("3 / 3")
+               t.click('[data-cmd="budget 40"]');expect(t.locator("#spend")).to_contain_text("/ $40")
+               t.click('[data-cmd="shortage craft"]');expect(t.locator("#spend")).to_contain_text("/ $60");assert "craft" not in t.inner_text("#list")
               else:
                t.click('#review');t.wait_for_selector('#ack:enabled');t.click('#ack')
                t.route('**/review',lambda r:r.fulfill(json=dict(sample='reminder',mode='recorded-live-deepgram',transcript='Test only',confidence=1,word_confidence=[.64,1],request_id='TEST-ONLY',decision=dict(status='REVIEW',reason='test'))))
                t.click('#review');t.get_by_text('I heard',exact=False).click();assert 'Human-confirmed' in t.inner_text('#draft')
-               t.unroute('**/review');t.click('[data-sample="unsafe"]');t.click('#review');t.wait_for_function("document.querySelector('#decision').textContent==='BLOCKED'");assert t.is_disabled('#ack') and not t.get_by_text('I heard',exact=False).is_visible()
+               t.unroute('**/review');t.click('[data-sample="unsafe"]');t.click('#review');expect(t.locator("#decision")).to_have_text("BLOCKED");assert t.is_disabled('#ack') and not t.get_by_text('I heard',exact=False).is_visible()
               print('PASS',i,w,t.evaluate('document.documentElement.scrollWidth'),t.evaluate('innerWidth'));assert t.evaluate('document.documentElement.scrollWidth<=innerWidth');t.close()
             finally:s.terminate();s.wait()
            b.close()
