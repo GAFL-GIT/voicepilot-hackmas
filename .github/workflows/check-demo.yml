@@ -1,0 +1,42 @@
+name: Verify anonymous demo
+on:
+  push:
+    paths: ['.github/workflows/check-demo.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check public desktop and touch interactions
+        run: |
+          pip install playwright
+          python -m playwright install chromium --only-shell
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright, expect
+          with sync_playwright() as p:
+            b=p.chromium.launch()
+            for w,h in [(1440,900),(390,844),(320,700)]:
+              page=b.new_page(viewport=dict(width=w,height=h),has_touch=w<500,is_mobile=w<500)
+              page.set_default_timeout(12000)
+              response=page.goto('https://gafl-git.github.io/voicepilot-hackmas/')
+              assert response.status==200
+              hit=page.tap if w<500 else page.click
+              hit('#review')
+              expect(page.locator('#decision')).to_have_text('REVIEW')
+              expect(page.locator('#confidence')).to_contain_text('62%')
+              hit('button:has-text("Draft locally")')
+              expect(page.locator('#draft')).to_contain_text('Human-confirmed')
+              hit('#ack')
+              hit('[data-sample=unsafe]')
+              hit('#review')
+              expect(page.locator('#decision')).to_have_text('BLOCKED')
+              assert page.is_disabled('#ack')
+              for name in ['reminder','unsafe']:
+                assert page.request.get(page.url+'samples/'+name+'.wav').body()[:4]==b'RIFF'
+              assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+              print('PASS anonymous',w,h)
+              page.close()
+            b.close()
+          PY
