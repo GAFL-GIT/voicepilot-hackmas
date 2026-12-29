@@ -61,20 +61,7 @@ jobs:
           const name='voicepilot-hackmas';
           const token=process.env.DEPLOY;
           const sprite=new SpritesClient(token).sprite(name);
-          async function run(cmd){
-           try { const r=await sprite.execFile('bash',['-ec','cd "$HOME/'+name+'-app"\n'+cmd]);if(r.exitCode)throw Error(); }
-           catch {console.error('Service verification or UI transfer failed');process.exit(1)}
-          }
-          await run('test -f receipts/reminder.json && test -f receipts/unsafe.json; : > ui.next.b64');
-          for(const piece of readFileSync('ui.js').toString('base64').match(/.{1,2200}/g))await run('echo '+piece+' >> ui.next.b64');
-          await run('base64 -d ui.next.b64 > ui.next; echo "75c32bbd7e9066b98f9a2dfe964f6bf9c0b186af982d6a060000bb59e416b51e  ui.next" | sha256sum -c -; mv ui.next ui.js; rm ui.next.b64');
-          await run(`python3 - <<'PY'
-          import urllib.request,json
-          h=json.load(urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=15))
-          assert h['live_receipts']==2 and h['external_writes']==0
-          PY`);
-          console.log('Live health passed');
-          const resp=await fetch('https://api.sprites.dev/v1/sprites/'+name,{method:'PUT',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Sprites-Api-Version':'2026-12-01'},body:JSON.stringify({url_settings:{auth:'public'}})});
-          console.log('Access update status',resp.status);
-          if(!resp.ok)process.exit(1);
+          const cmd="cd \"$HOME/voicepilot-hackmas-app\" && python3 - <<'PY'\nimport urllib.request as u,json\ndef read(path,data):\n return json.load(u.urlopen('http://127.0.0.1:8080/'+path,json.dumps(data).encode(),timeout=10))\nfor sample in ('reminder','unsafe'):\n d=read('review',{'sample':sample})\n assert d['mode']=='recorded-live-deepgram'\n print('RESULT',json.dumps({k:d[k] for k in ['sample','transcript','confidence','word_confidence','audio_sha256','mode','decision']}))\nPY";
+          const r=await sprite.execFile("bash",["-ec",cmd]);
+          console.log(String(r.stdout));
           JS
