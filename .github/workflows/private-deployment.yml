@@ -37,16 +37,16 @@ jobs:
           import {SpritesClient} from '@fly/sprites';
           import {readFileSync} from 'node:fs';
           const sprite=new SpritesClient(process.env.DEPLOY).sprite('voicepilot-hackmas');
-          async function run(command) {
+          let seq=0; async function run(command) { seq++;
            try {
            const result=await sprite.execFile('bash',['-c',command]);
-           console.log(String(result.stdout).slice(-850));
+           if(result.stdout.length)console.log(String(result.stdout).slice(-850));
            if(result.exitCode) throw Error();
-           } catch { console.error('Private Sprite operation failed'); process.exit(1); }
+           } catch (e) {const clean=x=>String(x||'').split(process.env.DEPLOY).join('[redacted]').replace(/https?:[^ ]+|wss?:[^ ]+|[A-Za-z0-9_+=:/.-]{16,}/g,'...').slice(0,280);console.error('Step',seq,clean(e.message),clean(e.stderr)); process.exit(1); }
           }
           const dir='$HOME/voicepilot-hackmas-app';
-          await run('set -eu; umask 077; mkdir -p "' +dir+'"; cd "'+dir+'"; command -v sprite-env; : > bundle.b64');
-          for (const part of readFileSync('/tmp/app.tgz').toString('base64').match(/.{1,12000}/g))
+          await run('set -eu; umask 077; mkdir -p "' +dir+'"; cd "'+dir+'"; echo connected; command -v sprite-env; : > bundle.b64');
+          for (const part of readFileSync('/tmp/app.tgz').toString('base64').match(/.{1,2300}/g))
            await run('echo '+part+' >> "'+dir+'/bundle.b64"');
           await run('set -eu; cd "'+dir+'"; base64 -d bundle.b64 | tar xzf -; rm bundle.b64');
           await run("set -eu\numask 077\ncd \"$HOME/voicepilot-hackmas-app\"\nsha256sum -c <<'SUMS'\n92ae27f4ccd15946c8f9dbfaa98a42e61eb1e65fa3147f637851f5052991883f  agent.py\nd12e9d918a90dab11a768dc387fc4372b412ac3a63ce3c40476da6762bf22c6d  server.py\n1c6c2361159b4ff214838aba1e9a94a4965f96086b34909a385e109e90a5d884  index.html\nc87f513022d4fc256dbad886b53e5df9aa89d616af1feef4b0df3bd1d744ecf9  style.css\n0a8bea218d1282d13928780fc1c44d7ca2c5f613c880d7dc563d12008a0ccd28  ui.js\n1a97e50360c859edceab47820c19845e61f8567c463ef4f54d0ca5863290e806  samples/reminder.wav\nf4eae89caba502af252b85b36b23da711983735e4f65f5142cdd195e857033d7  samples/unsafe.wav\nSUMS\ncommand -v sprite-env\nmkdir -p receipts\nfor s in reminder unsafe; do\n  if [ ! -s \"receipts/$s.json\" ]; then\n    mkdir \"attempt-$s\"\n    python3 agent.py --live --sample \"$s\" > \"$s.tmp\"\n    mv \"$s.tmp\" \"receipts/$s.json\"\n  fi\ndone\npython3 -c 'import server; assert all(server.receipt(x)[\"mode\"]==\"recorded-live-deepgram\" for x in (\"reminder\",\"unsafe\"))'\ncat > start.sh <<'START'\n#!/bin/sh\ncd \"$HOME/voicepilot-hackmas-app\" || exit 1\nexport PORT=8080\n\nexec python3 server.py\nSTART\nchmod 700 start.sh\nsprite-env services create hackmas-web --cmd \"$PWD/start.sh\"\npython3 - <<'PY'\nimport urllib.request as u,json,time\ndef call(path,data=None):\n return json.load(u.urlopen('http://127.0.0.1:8080/'+path,json.dumps(data).encode() if data else None,timeout=4))\nfor _ in range(45):\n try: h=call('health');break\n except OSError: time.sleep(1)\nelse: raise RuntimeError('No health response')\nprint(h)\nassert h['live_receipts']==2\nfor name in ['reminder','unsafe']:\n r=call('review',dict(sample=name))\n print(name,r['decision']['status'],r['confidence'],r['audio_sha256'])\n assert r['decision']['writes']==0 and (name!='unsafe' or r['decision']['status']!='DRAFT')\nPY");
